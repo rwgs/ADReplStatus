@@ -40,7 +40,7 @@ Here are some screenshots of what the tool looks like currently:
 
 ![screenshot6](assets/screenshot04.png)
 
-This project currently targets .NET Framework 4.8.1.
+This project currently targets .NET Framework 4.8.
 
 This project uses ObjectListView.Official 2.9.1 by Phillip Piper. This can be installed as a NuGet package directly from within
 the Visual Studio IDE, (which is what I did,) and it can also be downloaded separately here: https://objectlistview.sourceforge.net/cs/index.html
