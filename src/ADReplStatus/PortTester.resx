@@ -160,7 +160,7 @@
     <value>Vertical</value>
   </data>
   <data name="results_txtbox.Size" type="System.Drawing.Size, System.Drawing">
-    <value>231, 208</value>
+    <value>400, 338</value>
   </data>
   <data name="results_txtbox.TabIndex" type="System.Int32, mscorlib">
     <value>1</value>
@@ -358,7 +358,7 @@
     <value>6, 100</value>
   </data>
   <data name="protocolTesterListBox.Size" type="System.Drawing.Size, System.Drawing">
-    <value>312, 139</value>
+    <value>312, 269</value>
   </data>
   <data name="protocolTesterListBox.TabIndex" type="System.Int32, mscorlib">
     <value>24</value>
@@ -376,7 +376,7 @@
     <value>3</value>
   </data>
   <data name="runTest_btn.Location" type="System.Drawing.Point, System.Drawing">
-    <value>91, 245</value>
+    <value>110, 375</value>
   </data>
   <data name="runTest_btn.Size" type="System.Drawing.Size, System.Drawing">
     <value>104, 23</value>
@@ -430,7 +430,7 @@
     <value>NoControl</value>
   </data>
   <data name="exportResults_btn.Location" type="System.Drawing.Point, System.Drawing">
-    <value>383, 245</value>
+    <value>472, 375</value>
   </data>
   <data name="exportResults_btn.Size" type="System.Drawing.Size, System.Drawing">
     <value>104, 23</value>
@@ -460,7 +460,7 @@
     <value>6, 13</value>
   </data>
   <data name="$this.ClientSize" type="System.Drawing.Size, System.Drawing">
-    <value>567, 270</value>
+    <value>736, 400</value>
   </data>
   <data name="$this.Font" type="System.Drawing.Font, System.Drawing">
     <value>Consolas, 8.25pt</value>

@@ -1,6 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Net.Sockets;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -10,7 +11,6 @@ namespace ADReplStatus
     public partial class PortTester : Form
     {
         private bool g_checkAll_rbtn_isChecked = false;
-        private bool g_tnc_firstRun_onMulti = false;
 
         public PortTester()
         {
@@ -38,76 +38,27 @@ namespace ADReplStatus
         private void portProtocolList()
         {
             protocolTesterListBox.CheckOnClick = true;
-
-            const string rpcEpmString = "Remote Procedure Call // EndpointMapper";
-            const string ldapString = "LDAP";
-            const string ldapSSLString = "LDAP SSL";
-            const string dnsString = "Domain Name Service";
-            const string globalCatalogLDAPString = "Global Catalog LDAP";
-            const string globalCatalogLDAPSSLString = "Global Catalog LDAP SSL";
-            const string kerberosString = "Kerberos authentication";
-            const string smbString = "SMB, NetLogon, SamR";
-
-            protocolTesterListBox.Items.AddRange(new string[] { rpcEpmString, ldapString, ldapSSLString, dnsString, globalCatalogLDAPString, globalCatalogLDAPSSLString, kerberosString, smbString });
+            protocolTesterListBox.Items.AddRange(PortTestService.Protocols.Select(p => p.Name).ToArray());
         }
 
         private async void manualTest_btn_Click(object sender, EventArgs e)
         {
-            switch (port_txtbox.Text)
+            Int32 port;
+            if (!Int32.TryParse(port_txtbox.Text, out port) || port < 1 || port > 65535)
             {
-                case "":
-                case null:
-                    {
-                        const string errorMessage = "When using the manual test method you MUST provide a port to test with!";
-                        MessageBox.Show(errorMessage, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
+                const string errorMessage = "The manual test needs a port number between 1 and 65535.";
+                MessageBox.Show(errorMessage, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
 
-            try
+            string target = target_txtbox.Text.Trim();
+            if (target.Length == 0)
             {
-                Int32 port = Int32.Parse(port_txtbox.Text);
-                await testNetConnection(target_txtbox.Text, port, false);
-            }
-            catch
-            {
-            }
-        }
-
-        private async Task testNetConnection(string target, Int32 port, bool isMulti)
-        {
-            if (g_tnc_firstRun_onMulti && isMulti)
-            {
-                results_txtbox.Text = "";
-            }
-            else if (!isMulti)
-            {
-                results_txtbox.Text = "";
+                MessageBox.Show("Enter a target to test against.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
 
-            try
-            {
-                Socket client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-
-                results_txtbox.AppendText($"Testing TCP connection to {target} on port {port}:{Environment.NewLine}");
-                await client.ConnectAsync(target, port);
-
-                Logger.Log($"Connection to {target} was successful on {port}");
-
-                string successMessage = $"Connection successful! {Environment.NewLine}===========================";
-                results_txtbox.AppendText(successMessage);
-                results_txtbox.AppendText($"{Environment.NewLine}Local IP Address: {client.LocalEndPoint}{Environment.NewLine}");
-                results_txtbox.AppendText($"{Environment.NewLine}Remote IP Address: {client.RemoteEndPoint}{Environment.NewLine}{Environment.NewLine}");
-
-                new Thread(() => client.Disconnect(true));
-            }
-            catch (Exception ex)
-            {
-                string errorMessage = $"ERROR: Connection to {target} using port {port} failed!{Environment.NewLine}{Environment.NewLine}{ex.Message}{Environment.NewLine}";
-                results_txtbox.AppendText($"{Environment.NewLine}{errorMessage}{Environment.NewLine}");
-
-                Logger.Log(errorMessage);
-            }
+            await runTests(target, new[] { new PortProtocol("Manual test", "Manual", port) });
         }
 
         private void selectAll_rbtn_CheckedChanged(object sender, EventArgs e)
@@ -138,68 +89,70 @@ namespace ADReplStatus
 
         private async void runTest_btn_Click(object sender, EventArgs e)
         {
-            const Int32 rpcEpmPort = 135;
-            const Int32 ldapPort = 389;
-            const Int32 ldapSSLPort = 636;
-            const Int32 globalCatalogLDAPPort = 3268;
-            const Int32 globalCatalogLDAPSSLPort = 3269;
-            const Int32 kerberosPort = 88;
-            const Int32 dnsPort = 53;
-            const Int32 smbPort = 445;
+            string target = target_txtbox.Text.Trim();
+            if (target.Length == 0)
+            {
+                MessageBox.Show("Enter a target to test against.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            var protocols = protocolTesterListBox.CheckedItems
+                .Cast<object>()
+                .Select(item => PortTestService.FindByName(item.ToString()))
+                .Where(protocol => protocol != null)
+                .ToList();
+
+            if (protocols.Count == 0)
+            {
+                MessageBox.Show("Select at least one protocol to test.", "Nothing selected", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                return;
+            }
+
+            await runTests(target, protocols);
+        }
+
+        /// <summary>
+        /// Tests every requested port in parallel, so a run takes as long as its slowest port rather
+        /// than the sum of them all, then reports the reachable and the unreachable ports together.
+        /// </summary>
+        private async Task runTests(string target, IList<PortProtocol> protocols)
+        {
+            const Int32 timeoutMs = PortTestService.DefaultTimeoutMs;
+            DateTime startedAt = DateTime.Now;
+
+            setTestingEnabled(false);
+            results_txtbox.Text = $"Testing {protocols.Count} port(s) on {target}, allowing up to {timeoutMs} ms each...";
 
             try
             {
-                g_tnc_firstRun_onMulti = true;
-                foreach (var item in protocolTesterListBox.CheckedItems)
+                PortTestResult[] results = await Task.WhenAll(protocols.Select(p => PortTestService.TestPortAsync(target, p, timeoutMs)));
+
+                foreach (var result in results)
                 {
-                    string protocolname = item.ToString();
-                    Int32 selectedPort;
-                    switch (protocolname)
-                    {
-                        case "Remote Procedure Call // EndpointMapper":
-                            selectedPort = rpcEpmPort;
-                            break;
-
-                        case "LDAP":
-                            selectedPort = ldapPort;
-                            break;
-
-                        case "LDAP SSL":
-                            selectedPort = ldapSSLPort;
-                            break;
-
-                        case "Domain Name Service":
-                            selectedPort = dnsPort;
-                            break;
-
-                        case "Global Catalog LDAP":
-                            selectedPort = globalCatalogLDAPPort;
-                            break;
-
-                        case "Global Catalog LDAP SSL":
-                            selectedPort = globalCatalogLDAPSSLPort;
-                            break;
-
-                        case "Kerberos authentication":
-                            selectedPort = kerberosPort;
-                            break;
-
-                        case "SMB, NetLogon, SamR":
-                            selectedPort = smbPort;
-                            break;
-
-                        default:
-                            return;
-                    }
-                    await testNetConnection(target_txtbox.Text, selectedPort, true);
-                    g_tnc_firstRun_onMulti = false;
+                    Logger.Log($"Port test {target}:{result.Port} ({result.Protocol}) - {result.StatusText}: {result.Detail}");
                 }
+
+                results_txtbox.Text = PortTestReport.Format(target, results, timeoutMs, startedAt);
+                results_txtbox.SelectionStart = 0;
+                results_txtbox.ScrollToCaret();
             }
             catch (Exception ex)
             {
+                results_txtbox.Text = $"The port test could not be run:{Environment.NewLine}{Environment.NewLine}{ex.Message}";
+                Logger.Log($"Port test against {target} could not be run: {ex.Message}");
                 MessageBox.Show($"{ex.Message}", "ERROR", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-                g_tnc_firstRun_onMulti = false;
             }
+            finally
+            {
+                setTestingEnabled(true);
+            }
+        }
+
+        private void setTestingEnabled(bool enabled)
+        {
+            runTest_btn.Enabled = enabled;
+            manualTest_btn.Enabled = enabled;
+            Cursor = enabled ? Cursors.Default : Cursors.WaitCursor;
         }
 
         private void exportResults_btn_Click(object sender, EventArgs e)
